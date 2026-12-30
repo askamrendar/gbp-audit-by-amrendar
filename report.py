@@ -150,7 +150,7 @@ def export_portfolio(audits,path):
  d=audits[0];profiles=d['profiles'];names=[e.get('name') or 'Unresolved' for e in profiles];names[0]+=' ('+d['input']['store_code']+')'
  s=slide(d['input']['store_code']+': profile checklist vs competitors','Compare displayed totals and the gallery items collected for each profile.')
  def detailed(e):
-  items=e.get('gallery',{}).get('items',[]);sample=f"{len(items)} items / {sum(x.get('format')=='video' for x in items)} video labels"
+  items=e.get('gallery',{}).get('items',[]);sample=f"{len(items)} items / {sum(x.get('format')=='video' for x in items)} video labels" if items else 'No gallery items collected'
   attrs=e.get('attributes') or {}
   return [*core_values(e),sample,', '.join(sorted({x['image_type'] for x in items if x.get('image_type')})) or 'Visual review needed',e.get('reviews_summary') or 'Not measured','Captured; review content' if e.get('post_evidence') else 'Not exposed',attrs.get('payments','Not established'),'Link captured; verify' if e.get('whatsapp_links') else 'Not established']
  fields=['Website','Phone','Category','Hours','Rating / reviews','Photos / media shown','Gallery sample','Image types / relevance','Review replies','Posts','Payments','WhatsApp']

@@ -248,15 +248,18 @@ def profile(context,url,folder,media_limit,expected_id=None,expected_name='',exp
   result['attribute_observation']={'body':result.get('about_evidence',{}).get('body'),'state':'captured_needs_review' if result.get('about_evidence') else 'not_exposed','accuracy':'Operational truth not confirmed'}
   if media_limit:
    if progress:progress('Inspecting up to '+str(media_limit)+' gallery items')
-   if recycle:
-    page.close()
-    context=recycle()
-    page=context.new_page()
-    # Video playback is unnecessary for collecting displayed video labels.
-    page.route('**/*',lambda route: route.abort() if route.request.resource_type=='media' else route.continue_())
-    page.goto(result['profile_url'],wait_until='domcontentloaded',timeout=30000)
-    settle(page)
-   result['gallery']=gallery(page,folder,media_limit)
+   try:
+    if recycle:
+     page.close()
+     context=recycle()
+     page=context.new_page()
+     # Preserve still-image evidence while avoiding video playback downloads.
+     page.route('**/*',lambda route: route.abort() if route.request.resource_type=='media' else route.continue_())
+     page.goto(result['profile_url'],wait_until='domcontentloaded',timeout=30000)
+     settle(page)
+    result['gallery']=gallery(page,folder,media_limit)
+   except Exception as exc:
+    result['gallery']={'items':[],'coverage':'sample','blocker':'Gallery stage unavailable: '+type(exc).__name__}
    result['gallery']['requested_limit']=media_limit
   result['resolved_url']=page.url
   if result['website']:
