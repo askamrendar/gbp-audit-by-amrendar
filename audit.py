@@ -141,6 +141,7 @@ def gallery(page,folder,limit):
  try:
   entry=page.get_by_role('button',name=re.compile(r'^\d[\d,]* Photos$'))
   if not entry.count():entry=page.get_by_role('button',name='See photos',exact=True)
+  if not entry.count():entry=page.get_by_role('button',name=re.compile(r'^(All photos|Photos and videos)$',re.I))
   if not entry.count():result['blocker']='No gallery entry exposed in this interface';return result
   entry.first.click();page.wait_for_function('/(Photo|Video) *-/.test(document.body.innerText)',timeout=10000)
   seen=set()
@@ -245,7 +246,18 @@ def profile(context,url,folder,media_limit,expected_id=None,expected_name='',exp
     except Exception:result['errors'].append('Website gap screenshot unavailable')
   if progress:progress('Profile details captured')
   result['attribute_observation']={'body':result.get('about_evidence',{}).get('body'),'state':'captured_needs_review' if result.get('about_evidence') else 'not_exposed','accuracy':'Operational truth not confirmed'}
-  if media_limit:result['gallery']=gallery(page,folder,media_limit)
+  if media_limit:
+   if progress:progress('Inspecting up to '+str(media_limit)+' gallery items')
+   if recycle:
+    page.close()
+    context=recycle()
+    page=context.new_page()
+    # Video playback is unnecessary for collecting displayed video labels.
+    page.route('**/*',lambda route: route.abort() if route.request.resource_type=='media' else route.continue_())
+    page.goto(result['profile_url'],wait_until='domcontentloaded',timeout=30000)
+    settle(page)
+   result['gallery']=gallery(page,folder,media_limit)
+   result['gallery']['requested_limit']=media_limit
   result['resolved_url']=page.url
   if result['website']:
    # All GBP evidence is saved; release the Maps renderer before opening a
@@ -292,10 +304,30 @@ def lookup_coordinates(context,target,folder):
 def rank_search(context,keyword,center,folder):
  page=context.new_page();r={'keyword':keyword,'method':'exploratory_maps_area_view','physical_origin_verified':False,'requested_center':center,'observed_at':now(),'results':[],'valid':False}
  try:
+  if center:
+   latitude,longitude=map(float,center.split(','))
+   if not(-90<=latitude<=90 and -180<=longitude<=180):raise ValueError('Invalid search coordinates')
+   context.set_geolocation({'latitude':latitude,'longitude':longitude,'accuracy':20})
+   context.grant_permissions(['geolocation'],origin='https://www.google.com')
+   r['geolocation_requested']={'latitude':latitude,'longitude':longitude,'accuracy':20,'source':'resolved_store_pin_or_disclosed_fallback'}
   url='https://www.google.com/maps/search/'+quote(keyword,safe='')+'/'
   if center:url+='@'+center+',15z'
   page.goto(url,wait_until='domcontentloaded',timeout=30000);settle(page)
   if blocked(page):r['blocker']=blocked(page);return r
+  if center:
+   try:
+    observed=page.evaluate('''() => new Promise(resolve => {
+     navigator.geolocation.getCurrentPosition(
+      p => resolve({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy}),
+      e => resolve({error:e.message}), {timeout:5000,maximumAge:0});
+    })''')
+    r['browser_geolocation']=observed
+    r['browser_geolocation_verified']=(
+     'error' not in observed and abs(observed['latitude']-latitude)<0.00001
+     and abs(observed['longitude']-longitude)<0.00001)
+    if r['browser_geolocation_verified']:r['method']='maps_browser_geolocation'
+   except Exception:r['browser_geolocation_verified']=False
+  r['location_limit']='Browser location is simulated. Google may also use IP, account and map context.'
   try:page.locator('a[href*="/maps/place/"]').first.wait_for(timeout=15000)
   except Exception:r['blocker']='No result-list business links exposed';r.update(capture(page,folder,'search'));return r
   r.update(capture(page,folder,'search'))
@@ -307,6 +339,7 @@ def rank_search(context,keyword,center,folder):
    # Discard an explicitly labelled sponsored card, retaining evidence for review.
    if re.search(r'\bSponsored\b|\bAd\s*·',x['card']):continue
    seen.add(eid);r['results'].append(dict(x,entity_id=eid,position=len(r['results'])+1))
+  r['inspected_depth']=len(r['results'])
   r['valid']=len(r['results'])>=3
   r['sponsored_exclusion']='Explicit sponsored labels excluded; verify result screenshot before accepting top-three order.'
   if not r['valid']:r['blocker']='Fewer than three matched unsponsored candidates; no top-three cohort asserted'
@@ -420,6 +453,9 @@ def run(rows,out,profile_dir,headless=False,executable=None,media_limit=10,chann
        seen.add(c['entity_id']);log('Collecting competitor '+str(n));data['profiles'].append(profile(context,c['url'],folder/('competitor-'+str(n)),media_limit,c['entity_id'],progress=log,recycle=recycle))
     else:data['ranking']={'valid':False,'blocker':'Target identity or collection unresolved; competitor loop not started'}
     data['ranking']['coordinate_evidence']=coordinates
+    ranking=data['ranking']
+    ranking['target_position']=next((item['position'] for item in ranking.get('results',[]) if item['entity_id']==target.get('entity_id')),None)
+    ranking['target_visibility']='observed' if ranking['target_position'] else 'not_seen_in_loaded_results' if ranking.get('valid') else 'unmeasured'
     for p in data['profiles']:p['checks']=assess(p)
     data['form_comparison']=[{'entity':p.get('name'),'entity_id':p.get('entity_id'),'fields':[{'id':f'form21.F{i+1:02d}','criterion':label,'value':value} for i,(label,value) in enumerate(zip(FORM,form_values(p,row['keyword'])))]} for p in data['profiles']]
     data['completed_at']=now();dump(folder/'audit.json',data)

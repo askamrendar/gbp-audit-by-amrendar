@@ -11,7 +11,7 @@ ORIGINS={x.strip().rstrip('/') for x in os.environ.get('AUDIT_ALLOWED_ORIGINS','
 TTL=int(os.environ.get('AUDIT_RETENTION_HOURS','24'))*3600
 MAX_ROWS=int(os.environ.get('AUDIT_MAX_STORES','10'))
 EPHEMERAL=os.environ.get('AUDIT_STORAGE_EPHEMERAL','false').lower()=='true'
-MAX_MEDIA=0 if EPHEMERAL else 20
+MAX_MEDIA=2 if EPHEMERAL else 20
 JOBS={};LOCK=threading.RLock();POOL=concurrent.futures.ThreadPoolExecutor(max_workers=1)
 ATTEMPTS=defaultdict(deque);LOG=logging.getLogger('gbp.audit')
 
@@ -136,7 +136,7 @@ async def create(request:Request):
   try:
    rows,media,brand=prepare_payload(body,ROOT/jid)
    if len(rows)>MAX_ROWS:raise ValueError(f'Hosted jobs allow up to {MAX_ROWS} stores at once')
-   if media>MAX_MEDIA:raise ValueError('Gallery sampling is disabled on free hosting. Select 0 media items.' if MAX_MEDIA==0 else 'Hosted media sample must be at most 20 items per profile')
+   if media>MAX_MEDIA:raise ValueError(f'Choose up to {MAX_MEDIA} gallery items per profile on this service')
   except (ValueError,TypeError,KeyError,OSError,EOFError,zipfile.BadZipFile) as exc:
    shutil.rmtree(ROOT/jid,ignore_errors=True);raise HTTPException(400,str(exc))
   JOBS[jid]={'id':jid,'owner':who,'created_at':time.time(),'status':'queued','messages':['Audit queued. Collection and reports run in the background.'],'files':[]}

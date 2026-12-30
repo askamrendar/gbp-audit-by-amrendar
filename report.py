@@ -126,7 +126,7 @@ def export_portfolio(audits,path):
  tx(s,'Public evidence report · '+audits[0]['started_at'][:10],.8,5.9,11.5,.5,13,color='#FFFFFF');note(s,{'observed_dates':[d['started_at'] for d in audits],'scope':'Public evidence; owner and visual checks may remain open','format_version':FORMAT_VERSION})
  # Paginate large bulk summaries; never squeeze 100 rows onto one slide.
  for offset in range(0,len(audits),8):
-  group=audits[offset:offset+8];s=slide('Profile summary','Saved Maps order, not verified customer-location ranking. No missing position is invented.')
+  group=audits[offset:offset+8];s=slide('Profile summary','Maps results for the store area. Browser location settings and search limits are saved with each audit.')
   rows=[[d['input']['store_code'],rank_state(d)['label'],core_values(d['profiles'][0])[0],first_action(d)] for d in group]
   table(s,['Store','Saved Maps position','Website link','First action'],rows,h=min(4.5,.65*(len(rows)+1)),size=11.5,widths=[1.5,2.4,2.5,5.7])
   tx(s,'Known positions first; not seen within the loaded depth and unmeasured views follow. Equal ranks keep input order.',.6,6.45,12,.45,11,color='#6B7280')
@@ -148,7 +148,7 @@ def export_portfolio(audits,path):
   tx(s,'Photo totals are displayed observations, not sample size or owner upload frequency. Capture times are retained in notes.',.6,6.2,12,.5,11,color='#6B7280');note(s,{'comparison':dict(zip(fields,[[v[i] for v in values] for i in range(6)])),'profile_observed_at':[e.get('observed_at') for e in d['profiles']],'photo_observations':[e.get('photo_count_observation') for e in d['profiles']],'websites':[website_facts(e.get('website_audit')) for e in d['profiles']],'checks':[(e.get('name'),e.get('checks',[])) for e in d['profiles']]})
  # Pilot checklist in the combined deck; individual store reports retain their own detail.
  d=audits[0];profiles=d['profiles'];names=[e.get('name') or 'Unresolved' for e in profiles];names[0]+=' ('+d['input']['store_code']+')'
- s=slide(d['input']['store_code']+': profile checklist vs competitors','Displayed totals, inspected samples and private history are separate measures.')
+ s=slide(d['input']['store_code']+': profile checklist vs competitors','Compare displayed totals and the gallery items collected for each profile.')
  def detailed(e):
   items=e.get('gallery',{}).get('items',[]);sample=f"{len(items)} items / {sum(x.get('format')=='video' for x in items)} video labels"
   attrs=e.get('attributes') or {}

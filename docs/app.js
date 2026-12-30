@@ -41,7 +41,23 @@ async function connect(){
  }catch(e){connected=false;$('connection').textContent=hosted?'Background service unavailable. Try again shortly.':e.status===403?'Pairing code rejected. Copy the current code from the running Python window; restarting it creates a new code.':e.message.startsWith('Update needed:')?e.message:'Cannot reach the runner on this computer. Start Python runner.py and keep it open, or use the local interface linked above.';}
  finally{$('connect').disabled=false;$('retryConnection').disabled=false;startState();}
 }
-function mediaLimit(limit){for(const option of Array.from($('media').options))if(Number(option.value)>limit)option.remove();if(limit===0){$('media').value='0';$('media').disabled=true;if(!$('freeMediaHint')){const hint=document.createElement('p');hint.id='freeMediaHint';hint.className='hint';hint.textContent='Free hosting: gallery sampling is off to stay within memory limits. Profile and ranking screenshots are still collected; gallery checks remain unmeasured.';$('media').parentElement.append(hint);}}}
+function mediaLimit(limit){
+ const select=$('media');
+ for(const option of Array.from(select.options))option.disabled=Number(option.value)>limit;
+ select.disabled=limit===0;
+ if(Number(select.value)>limit)select.value=String(limit);
+ let hint=$('freeMediaHint');
+ if(hosted&&!hint){
+  hint=document.createElement('p');
+  hint.id='freeMediaHint';
+  hint.className='hint';
+  select.parentElement.append(hint);
+ }
+ if(hint)hint.textContent=limit===0
+  ? 'This service currently collects profile screenshots and displayed photo totals.'
+  : 'Free hosting checks up to '+limit+' gallery items per profile, one browser stage at a time. Image subjects may need visual review.';
+}
+
 $('connect').onclick=connect;$('retryConnection').onclick=connect;$('consent').onchange=startState;
 function mode(value){bulk=value;$('singleFields').hidden=bulk;$('bulkFields').hidden=!bulk;for(const e of $('singleFields').querySelectorAll('input'))e.disabled=bulk;$('upload').disabled=!bulk;$('upload').required=bulk;$('error').textContent='';$('singleTab').setAttribute('aria-pressed',!bulk);$('bulkTab').setAttribute('aria-pressed',bulk);}
 $('singleTab').onclick=()=>mode(false);$('bulkTab').onclick=()=>mode(true);
@@ -140,7 +156,7 @@ if(hosted){
  try{token=sessionStorage.getItem(sessionKey)||'';}catch{}
  $('setupIntro').innerHTML='<span class="step">01 / READY</span><h2>Your audit runs in the background</h2><p>No Python, extensions or local setup. Enter your store link and keyword below. Reopen audits from Recent audits in this browser tab. Download reports you want to keep. Reports may expire or be lost when a free service restarts.</p>';
  for(const element of [$('token'),$('connect'),document.querySelector('label[for=token]')])element.hidden=true;
- if(config.ephemeral){const warning=document.createElement('p');warning.className='serviceWarning';warning.textContent='Free hosting runs one store per audit. Allow several minutes for profile and competitor checks. Gallery sampling is unavailable, and a service restart can remove saved reports.';$('setupIntro').append(warning);}
+ if(config.ephemeral){const warning=document.createElement('p');warning.className='serviceWarning';warning.textContent='Free hosting runs one store per audit. Allow several minutes for the checks. Download your reports when ready because restarts can remove them.';$('setupIntro').append(warning);}
  $('retryConnection').hidden=false;mediaLimit(config.maxMedia??20);
  $('bulkLimit').textContent='Hosted limit: '+(config.maxStores||10)+' store(s) per job / 3.5 MB file. Reports and screenshots are processed on the hosted service.';
  $('consentText').textContent='I approve public browser collection and screenshots on the hosted service. This does not edit profiles or bypass access blocks.';
