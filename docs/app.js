@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id), config=window.GBP_AUDIT_CONFIG||{}, hos
 const base=hosted?String(config.apiBase||'/api').replace(/\/$/,''):'http://127.0.0.1:8765';
 let token='',bulk=false,connected=false,busy=false,activeJob='',pollTimer=null;
 let pollGeneration=0;
+let connectionTimer=null,connectionAttempts=0,connecting=false;
 const sessionKey='gbp-audit-session:'+base;
 function storeSession(){if(hosted)try{sessionStorage.setItem(sessionKey,token)}catch{}}
 function startState(){
@@ -30,16 +31,34 @@ async function refreshHistory(){
  }catch(e){if(e.status!==404)$('error').textContent='Could not load recent audits. '+e.message;}
 }
 async function connect(){
+ if(connecting)return;
+ clearTimeout(connectionTimer);
  if(!hosted){token=$('token').value.trim();$('token').removeAttribute('aria-invalid');if(!token){connected=false;$('token').setAttribute('aria-invalid','true');$('connection').textContent='Pairing code is required. Start Python runner.py and copy the code printed in its window.';$('token').focus();startState();return;}}
+ connecting=true;
  $('connect').disabled=true;$('retryConnection').disabled=true;$('connection').textContent=hosted?'Connecting to the background service… Free hosting may need up to 90 seconds to wake up.':'Checking your local runner…';
  try{
-  if(hosted&&!token){const r=await(await api('/session',{method:'POST'})).json();token=r.token;storeSession();}
   const health=await(await api('/health')).json(),[major,minor]=String(health.version||'0.0').split('.').map(Number);
+  if(hosted&&!token){const session=await(await api('/session',{method:'POST'})).json();token=session.token;storeSession();}
+  connectionAttempts=0;
   if(!(major>1||(major===1&&minor>=3)))throw Error('Update needed: download the latest project and restart the Python runner.');
   if(hosted&&health.max_media!==undefined)mediaLimit(health.max_media);if(hosted&&health.max_stores)$('bulkLimit').textContent='Hosted limit: '+health.max_stores+' store(s) per job / 3.5 MB file. Reports and screenshots are processed on the hosted service.';connected=true;$('connection').textContent=hosted?'Connected · audits run in the background':'Connected · ready to audit';const recent=await refreshHistory();if(!activeJob)activeJob=(recent||[]).find(j=>['queued','running'].includes(j.status))?.id||'';
   if(activeJob){busy=true;openJob(activeJob);}
- }catch(e){connected=false;$('connection').textContent=hosted?'Background service unavailable. Try again shortly.':e.status===403?'Pairing code rejected. Copy the current code from the running Python window; restarting it creates a new code.':e.message.startsWith('Update needed:')?e.message:'Cannot reach the runner on this computer. Start Python runner.py and keep it open, or use the local interface linked above.';}
- finally{$('connect').disabled=false;$('retryConnection').disabled=false;startState();}
+ }catch(e){
+  connected=false;
+  const temporary=e.name==='AbortError'||e instanceof TypeError||e.status===429||e.status>=500;
+  if(hosted&&temporary){
+   const delay=Math.min(120000,15000*2**Math.min(connectionAttempts++,3));
+   $('connection').textContent='Waiting for the free service. Retrying automatically in '+delay/1000+' seconds…';
+   connectionTimer=setTimeout(connect,delay);
+  }else{
+   $('connection').textContent=hosted?'Connection unavailable. '+e.message:e.status===403?'Pairing code rejected. Copy the current code from the running Python window.':'Cannot reach the runner on this computer. Start Python runner.py and keep it open.';
+  }
+ }finally{
+  connecting=false;
+  $('connect').disabled=false;
+  $('retryConnection').disabled=false;
+  startState();
+ }
 }
 function mediaLimit(limit){
  const select=$('media');
